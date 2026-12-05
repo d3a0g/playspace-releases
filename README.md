@@ -8,8 +8,8 @@
 
 ## Загрузка
 
-- **LauncherPlaySpace-2.2.0-Setup.exe** — установка для текущего пользователя и проверка Microsoft WebView2.
-- **LauncherPlaySpace-2.2.0-win-x64.zip** — распакуйте полностью и запустите `LauncherPlaySpace.exe`; WebView2 нужен отдельно.
+- **LauncherPlaySpace-2.3.0-Setup.exe** — установка для текущего пользователя и проверка Microsoft WebView2.
+- **LauncherPlaySpace-2.3.0-win-x64.zip** — распакуйте полностью и запустите `LauncherPlaySpace.exe`; WebView2 нужен отдельно.
 - **SHA256SUMS.txt** — контрольные суммы файлов. Подпись нативного обновления проверяется лаунчером отдельно от Windows Authenticode.
 
 Файлы, списки изменений и предыдущие версии находятся только в [Releases](https://github.com/d3a0g/playspace-releases/releases). Этот репозиторий предназначен для готовых сборок; разработка и описание проекта — в [LauncherPlaySpace](https://github.com/d3a0g/LauncherPlaySpace).
