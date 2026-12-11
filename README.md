@@ -14,3 +14,9 @@
 Поддерживаются Windows 10/11 x64. ZIP также требует WebView2. Профиль хранится в локальном каталоге пользователя Windows.
 
 [Исходный код](https://github.com/d3a0g/LauncherPlaySpace) · [Инструкция](https://github.com/d3a0g/LauncherPlaySpace/blob/main/docs/2.0/INSTALLATION.md) · [Поддержка](https://t.me/PlaySpaceSupport_bot)
+
+## Добровольная поддержка
+
+Скачивание и все функции PlaySpace бесплатны. PlaySpace развивается благодаря разработчикам и сообществу. Добровольный перевод помогает дальнейшей разработке и не даёт платных преимуществ.
+
+[Поддержать через Tips](https://tips.tips/000492195) · [Robokassa и QR-коды](https://github.com/d3a0g/LauncherPlaySpace/blob/main/docs/support/README.md) · [Условия и реквизиты получателя](https://github.com/d3a0g/LauncherPlaySpace/blob/main/docs/legal/README.md)
