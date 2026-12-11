@@ -31,7 +31,7 @@ try {
     Import-Certificate -FilePath (Join-Path $folder 'fixture-root.cer') -CertStoreLocation 'Cert:\LocalMachine\Root' | Out-Null
     $env:PLAYSPACE_FIXTURE_PFX_PASSWORD = [Guid]::NewGuid().ToString('N') + [Guid]::NewGuid().ToString('N')
     $password = ConvertTo-SecureString $env:PLAYSPACE_FIXTURE_PFX_PASSWORD -AsPlainText -Force
-    Export-PfxCertificate -Cert $leaf -FilePath $pfx -Password $password -ChainOption EndEntityCertOnly | Out-Null
+    Export-PfxCertificate -Cert $leaf -FilePath $pfx -Password $password -ChainOption EndEntityCertOnly -CryptoAlgorithmOption AES256_SHA256 | Out-Null
     & node.exe (Join-Path $PSScriptRoot 'verify-draft-update.cjs') $folder
 } finally {
     Remove-Item -LiteralPath Env:PLAYSPACE_FIXTURE_PFX_PASSWORD -ErrorAction SilentlyContinue

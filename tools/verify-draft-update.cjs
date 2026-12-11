@@ -83,7 +83,7 @@ async function main() {
   const fixtures = new Map([
     ['profile/games.json', [{ Name: 'Valheim', LibraryId: gameId, SteamAppId: '892970',
       ExePath: gameExe, InstallDirectory: path.dirname(gameExe), PlayedSeconds: 240,
-      GraphicsProfile: { ConfigFile: configuration, TargetFps: 60 } }]],
+      Performance: { ConfigFile: configuration, TargetFps: 60 } }]],
     ['profile/collections.json', { Names: ['Migration library'], Members: { [gameId]: ['Migration library'] } }],
     ['fixture-game/.playspace-mods/installed.json', { Packages: {}, Files: {}, Transaction: '' }],
     ['fixture-game/.playspace-mods/strategy-named-profiles.json', [{ Name: 'Migration mods', Mods: [] }]],
