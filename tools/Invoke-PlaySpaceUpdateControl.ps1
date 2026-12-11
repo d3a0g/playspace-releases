@@ -1,0 +1,46 @@
+param(
+    [Parameter(Mandatory)][string]$LauncherPath,
+    [Parameter(Mandatory)][ValidateSet('find','invoke','locate')][string]$Action,
+    [string]$Label,
+    [int]$LauncherProcessId,
+    [int]$TimeoutSeconds = 20
+)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
+$timer = [Diagnostics.Stopwatch]::StartNew()
+do {
+    if ($LauncherProcessId) {
+        $processes = @(Get-Process -Id $LauncherProcessId -ErrorAction SilentlyContinue)
+    } else {
+        $processes = @(Get-Process -Name LauncherPlaySpace -ErrorAction SilentlyContinue)
+    }
+    foreach ($process in $processes) {
+        if ($process.Path -ne $LauncherPath -or $process.MainWindowHandle -eq 0) { continue }
+        if ($Action -eq 'locate') { Write-Output $process.Id; return }
+        try {
+            $window = [Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
+            $condition = [Windows.Automation.Condition]::TrueCondition
+            if ($Action -eq 'invoke') {
+                $condition = [Windows.Automation.PropertyCondition]::new(
+                    [Windows.Automation.AutomationElement]::ControlTypeProperty,
+                    [Windows.Automation.ControlType]::Button)
+            }
+            $elements = $window.FindAll([Windows.Automation.TreeScope]::Descendants, $condition)
+            foreach ($element in $elements) {
+                if ($element.Current.Name -notmatch $Label) { continue }
+                if ($Action -eq 'find') { Write-Output 'Found expected PlaySpace control'; return }
+                if ($element.Current.IsEnabled) {
+                    $pattern = $element.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern)
+                    $pattern.Invoke()
+                    Write-Output 'Invoked expected PlaySpace control'
+                    return
+                }
+            }
+        } catch [Windows.Automation.ElementNotAvailableException] {
+            # React can replace a control between enumeration and invocation.
+        }
+    }
+    Start-Sleep -Milliseconds 350
+} while ($timer.Elapsed.TotalSeconds -lt $TimeoutSeconds)
+throw "PlaySpace control unavailable: $Action $Label"

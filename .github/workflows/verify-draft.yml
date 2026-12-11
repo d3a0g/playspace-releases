@@ -68,12 +68,6 @@ jobs:
           ReceiveAsset $env:DRAFT_MANIFEST_ID $env:DRAFT_MANIFEST_URL "$dir/latest-v2.json"
           if ((Get-FileHash "$dir/LauncherPlaySpace-2.3.0-Setup.exe").Hash -ne '9bd5306d2149c6e6039ca9fff68840fc89da0e4034eca8ea4c206cce69f84a5c') { throw 'Old installer differs from the published 2.3.0 asset' }
           if ((Get-FileHash "$dir/LauncherPlaySpace-2.4.0-Setup.exe").Hash -ne $env:EXPECTED_SETUP_SHA256) { throw 'Candidate installer differs from the locally verified asset' }
-      - name: Install the pinned WebView2 test driver
-        shell: pwsh
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          $dir = Join-Path $env:RUNNER_TEMP 'playspace-draft'
-          npm install --prefix $dir --save-exact playwright-core@1.62.1 --no-audit --no-fund --ignore-scripts
       - name: Install public 2.3.0 and update from the isolated feed
         env:
           EXPECTED_APP_SHA256: ${{ inputs.app_sha256 }}
