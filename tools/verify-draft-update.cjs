@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { spawn } = require('node:child_process');
+const { spawn, execFileSync } = require('node:child_process');
 const { createHash } = require('node:crypto');
 const fs = require('node:fs/promises');
 const http = require('node:http');
@@ -30,10 +30,10 @@ function hash(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
-async function listen(server) {
+async function listen(server, port = 0) {
   await new Promise((resolve, reject) => {
     server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolve);
+    server.listen(port, '127.0.0.1', resolve);
   });
   return server.address().port;
 }
@@ -138,14 +138,14 @@ async function main() {
   });
   const proxyPort = await listen(proxy);
   const debug = net.createServer();
-  const port = await listen(debug);
-  debug.close();
+  const port = await listen(debug, 9541);
+  await new Promise((resolve) => debug.close(resolve));
   const proxyUrl = 'http://127.0.0.1:' + proxyPort;
   const env = {
     ...process.env, HTTPS_PROXY: proxyUrl, HTTP_PROXY: proxyUrl, NO_PROXY: '127.0.0.1,localhost',
     PLAYSPACE_NEXT_PROFILE: profile, WEBVIEW2_USER_DATA_FOLDER: path.join(area, 'webview'),
     RUST_BACKTRACE: '1',
-    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-address=127.0.0.1 --remote-debugging-port=' + port,
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=' + port + ' --remote-debugging-address=127.0.0.1',
   };
   delete env.PLAYSPACE_FIXTURE_PFX_PASSWORD;
   const child = spawn(exe, [], { env, stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
@@ -161,6 +161,13 @@ async function main() {
     } catch (error) {
       const local = launchError.replace(/[A-Za-z]:[\\/][^\r\n:]+/g, '[Windows path]');
       if (local) console.error(local);
+      if (child.pid) {
+        const command = path.join(__dirname, 'Get-PlaySpaceStartupState.ps1');
+        const state = execFileSync('powershell.exe', ['-NoProfile', '-File', command,
+          '-LauncherProcessId', String(child.pid), '-DebugPort', String(port)],
+        { windowsHide: true, encoding: 'utf8', timeout: 10000 });
+        console.error(state.trim());
+      }
       throw error;
     }
     browser = old.browser;
