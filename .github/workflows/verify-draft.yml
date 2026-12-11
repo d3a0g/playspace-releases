@@ -1,0 +1,49 @@
+name: Verify 2.4.0 draft migration
+
+on:
+  workflow_dispatch:
+    inputs:
+      setup_sha256:
+        description: SHA-256 of the signed 2.4.0 installer
+        required: true
+        type: string
+      app_sha256:
+        description: SHA-256 of the built 2.4.0 application
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  signed-update:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Fetch and verify the previous and candidate packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SETUP_SHA256: ${{ inputs.setup_sha256 }}
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ($env:EXPECTED_SETUP_SHA256 -notmatch '^[a-fA-F0-9]{64}$') { throw 'Invalid installer hash' }
+          $dir = Join-Path $env:RUNNER_TEMP 'playspace-draft'
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          gh release download v2.3.0 --repo d3a0g/playspace-releases --pattern 'LauncherPlaySpace-2.3.0-Setup.exe' --dir $dir
+          gh release download v2.4.0 --repo d3a0g/playspace-releases --pattern 'LauncherPlaySpace-2.4.0-Setup.exe' --pattern latest-v2.json --dir $dir
+          if ((Get-FileHash "$dir/LauncherPlaySpace-2.3.0-Setup.exe").Hash -ne '9bd5306d2149c6e6039ca9fff68840fc89da0e4034eca8ea4c206cce69f84a5c') { throw 'Old installer differs from the published 2.3.0 asset' }
+          if ((Get-FileHash "$dir/LauncherPlaySpace-2.4.0-Setup.exe").Hash -ne $env:EXPECTED_SETUP_SHA256) { throw 'Candidate installer differs from the locally verified asset' }
+          npm install --prefix $dir --save-exact playwright-core@1.62.1 --no-audit --no-fund --ignore-scripts
+      - name: Install public 2.3.0 and update from the isolated feed
+        env:
+          EXPECTED_APP_SHA256: ${{ inputs.app_sha256 }}
+        shell: pwsh
+        run: ./tools/Test-DraftUpdate.ps1 -Directory (Join-Path $env:RUNNER_TEMP 'playspace-draft')
