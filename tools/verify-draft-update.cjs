@@ -38,22 +38,31 @@ async function listen(server) {
   return server.address().port;
 }
 
-async function connect(port, version) {
+async function connect(port, version, child) {
   let browser;
+  let state = 'WebView2 endpoint not contacted';
   for (let attempt = 0; attempt < 75; attempt++) {
+    if (child?.exitCode !== null && child?.exitCode !== undefined) {
+      state = 'Application exited with code ' + child.exitCode;
+      break;
+    }
     try {
       browser ??= await chromium.connectOverCDP('http://127.0.0.1:' + port, { timeout: 1250 });
       const page = browser.contexts()[0]?.pages()[0];
-      if (page && await update(page, 'status').then((r) => r.version === version, () => false)) {
-        return { browser, page };
+      state = page ? 'WebView2 page present, waiting for native request bridge' : 'CDP connected without a page';
+      if (page) {
+        const status = await update(page, 'status').catch(() => undefined);
+        if (status?.version === version) return { browser, page };
+        if (status) state = 'Native request bridge reported ' + status.version;
       }
-    } catch {
+    } catch (error) {
+      state = String(error).split('\n')[0];
       browser = undefined;
     }
     await sleep(600);
   }
   await browser?.close();
-  throw new Error('Client did not start as ' + version);
+  throw new Error('Client did not start as ' + version + '. ' + state);
 }
 
 function call(page, operation, payload = {}) {
@@ -135,13 +144,25 @@ async function main() {
   const env = {
     ...process.env, HTTPS_PROXY: proxyUrl, HTTP_PROXY: proxyUrl, NO_PROXY: '127.0.0.1,localhost',
     PLAYSPACE_NEXT_PROFILE: profile, WEBVIEW2_USER_DATA_FOLDER: path.join(area, 'webview'),
+    RUST_BACKTRACE: '1',
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-address=127.0.0.1 --remote-debugging-port=' + port,
   };
   delete env.PLAYSPACE_FIXTURE_PFX_PASSWORD;
-  const child = spawn(exe, [], { env, stdio: 'ignore', windowsHide: true });
+  const child = spawn(exe, [], { env, stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+  let launchError = '';
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', (data) => { launchError = (launchError + data).slice(-1800); });
+  child.on('error', (error) => { launchError = error.message; });
   let browser;
   try {
-    const old = await connect(port, '2.3.0');
+    let old;
+    try {
+      old = await connect(port, '2.3.0', child);
+    } catch (error) {
+      const local = launchError.replace(/[A-Za-z]:[\\/][^\r\n:]+/g, '[Windows path]');
+      if (local) console.error(local);
+      throw error;
+    }
     browser = old.browser;
     const check = () => update(old.page, 'check');
     const install = () => update(old.page, 'install', { confirmed: true, version: candidateVersion });

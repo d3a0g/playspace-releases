@@ -18,6 +18,9 @@ if ($setup.ExitCode -ne 0) { throw "2.3.0 setup failed with code $($setup.ExitCo
 if ((Get-Item -LiteralPath (Join-Path $install 'LauncherPlaySpace.exe')).VersionInfo.ProductVersion -ne '2.3.0') {
     throw '2.3.0 installer did not produce the released client.'
 }
+Write-Output ("Previous Setup succeeded. Interactive={0}, Session={1}, Explorer sessions={2}" -f
+    [Environment]::UserInteractive, (Get-Process -Id $PID).SessionId,
+    ((Get-Process -Name explorer -ErrorAction SilentlyContinue | Select-Object -ExpandProperty SessionId) -join ','))
 
 # The live feed URL in the old binary is fixed. Give the fixture its own,
 # short-lived CA and send only the test application's HTTPS through it.
