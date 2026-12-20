@@ -50,4 +50,10 @@ do {
     }
     Start-Sleep -Milliseconds 350
 } while ($timer.Elapsed.TotalSeconds -lt $TimeoutSeconds)
+if ($Action -eq 'find' -and $env:RUNNER_ENVIRONMENT -eq 'github-hosted' -and $env:GITHUB_ACTIONS -eq 'true') {
+    $diagnostic = @($elements | ForEach-Object { $_.Current.Name } |
+        Where-Object { $_ -match '^(PlaySpace|2[.]4[.]|Download|Later|Update|Check for updates)' } |
+        Select-Object -First 12)
+    Write-Output ("Update labels on isolated Windows: " + ($diagnostic -join ' | '))
+}
 throw "PlaySpace control unavailable: $Action $Label"

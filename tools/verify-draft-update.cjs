@@ -206,12 +206,14 @@ async function main() {
     relaunched = spawn(exe, [], { env, stdio: 'ignore', windowsHide: true });
     assert(relaunched.pid, '2.4.1 did not launch');
     await control('find', '^All games$', relaunched.pid, 35);
-    await control('find', '^PlaySpace update available 2[.]4[.]2$', relaunched.pid, 60);
+    // WebView2 can expose the interpolated heading as separate UIA Text nodes.
+    await control('find', '^PlaySpace update available( 2[.]4[.]2)? *$', relaunched.pid, 20);
+    await control('find', '^(PlaySpace update available )?2[.]4[.]2$', relaunched.pid);
     await control('find', '^Download and install$', relaunched.pid);
     await control('invoke', '^Later$', relaunched.pid);
     await control('invoke', '^(Settings|Open settings)$', relaunched.pid);
     await control('invoke', '^(Updates|Обновления)$', relaunched.pid);
-    await control('find', '^PlaySpace 2[.]4[.]2$', relaunched.pid);
+    await control('find', '^(PlaySpace )?2[.]4[.]2$', relaunched.pid);
     await control('close', undefined, relaunched.pid, 32);
     assert.equal(hits.startup, 1, 'Expected one automatic feed request');
     assert.equal(hits.unexpectedDownload, 0, 'No installer may be requested without confirmation');
@@ -221,6 +223,7 @@ async function main() {
       corruptCandidateRejected: true, originalUpdaterUsed: true, restarted: true, preserved: fixtures.size,
       consentDeclined: true, automaticNoticeWithDelayedFixture: true, hits }));
   } catch (error) {
+    console.error('Isolated updater requests', JSON.stringify(hits));
     const local = launchError.replace(/[A-Za-z]:[\\/][^\r\n:]+/g, '[Windows path]');
     if (local) console.error(local);
     throw error;
