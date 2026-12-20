@@ -9,14 +9,14 @@ if ($env:EXPECTED_APP_SHA256 -notmatch '^[a-fA-F0-9]{64}$') { throw 'Invalid app
 
 $folder = (Get-Item -LiteralPath $Directory).FullName
 $install = Join-Path $folder 'installed'
-$previous = Join-Path $folder 'LauncherPlaySpace-2.3.0-Setup.exe'
+$previous = Join-Path $folder 'LauncherPlaySpace-2.4.0-Setup.exe'
 $options = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/SP-', '/NORESTART',
     '/NOCLOSEAPPLICATIONS', '/NORESTARTAPPLICATIONS', ('/DIR="' + $install + '"'),
-    ('/LOG="' + (Join-Path $folder 'install-2.3.0.log') + '"'))
+    ('/LOG="' + (Join-Path $folder 'install-2.4.0.log') + '"'))
 $setup = Start-Process -FilePath $previous -ArgumentList $options -WindowStyle Hidden -Wait -PassThru
-if ($setup.ExitCode -ne 0) { throw "2.3.0 setup failed with code $($setup.ExitCode)" }
-if ((Get-Item -LiteralPath (Join-Path $install 'LauncherPlaySpace.exe')).VersionInfo.ProductVersion -ne '2.3.0') {
-    throw '2.3.0 installer did not produce the released client.'
+if ($setup.ExitCode -ne 0) { throw "2.4.0 setup failed with code $($setup.ExitCode)" }
+if ((Get-Item -LiteralPath (Join-Path $install 'LauncherPlaySpace.exe')).VersionInfo.ProductVersion -ne '2.4.0') {
+    throw '2.4.0 installer did not produce the released client.'
 }
 Write-Output ("Previous Setup succeeded. Interactive={0}, Session={1}, Explorer sessions={2}" -f
     [Environment]::UserInteractive, (Get-Process -Id $PID).SessionId,
@@ -36,6 +36,9 @@ try {
     $password = ConvertTo-SecureString $env:PLAYSPACE_FIXTURE_PFX_PASSWORD -AsPlainText -Force
     Export-PfxCertificate -Cert $leaf -FilePath $pfx -Password $password -ChainOption EndEntityCertOnly -CryptoAlgorithmOption AES256_SHA256 | Out-Null
     & node.exe (Join-Path $PSScriptRoot 'verify-draft-update.cjs') $folder
+    if ((Get-Item -LiteralPath (Join-Path $install 'LauncherPlaySpace.exe')).VersionInfo.ProductVersion -ne '2.4.1') {
+        throw 'Updated executable version differs from 2.4.1.'
+    }
 } finally {
     Remove-Item -LiteralPath Env:PLAYSPACE_FIXTURE_PFX_PASSWORD -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $pfx -ErrorAction SilentlyContinue

@@ -15,9 +15,15 @@ const profile = path.join(process.env.LOCALAPPDATA, 'io.playspace.next.local');
 const exe = path.join(area, 'installed/LauncherPlaySpace.exe');
 const repo = '/d3a0g/playspace-releases/releases';
 const feedPath = repo + '/latest/download/latest-v2.json';
-const setupName = 'LauncherPlaySpace-2.4.0-Setup.exe';
-const setupPath = repo + '/download/v2.4.0/' + setupName;
-const candidateVersion = '2.4.0';
+const candidateVersion = '2.4.1';
+const setupName = 'LauncherPlaySpace-' + candidateVersion + '-Setup.exe';
+const setupPath = repo + '/download/v' + candidateVersion + '/' + setupName;
+// UI-only metadata on a second launch. There is deliberately no such installer.
+const noticePath = repo + '/download/v2.4.2/LauncherPlaySpace-2.4.2-Setup.exe';
+const noticeManifest = Buffer.from(JSON.stringify({
+  version: '2.4.2', notes: 'Isolated startup notification test',
+  platforms: { 'windows-x86_64': { url: 'https://github.com' + noticePath, signature: 'fixture-only' } }
+}));
 const gameId = '24000000000000000000000000000001';
 
 async function write(relative, data) {
@@ -86,12 +92,22 @@ async function main() {
     SeasonalTheme: 'winter', HomeBanner: true, LiveDesignAuto: false });
 
   let rejectDownload = true;
-  const hits = { feed: 0, corrupted: 0, good: 0 };
+  let noticeOnly = false;
+  const hits = { feed: 0, corrupted: 0, good: 0, startup: 0, unexpectedDownload: 0 };
   const tls = https.createServer({ pfx, passphrase: process.env.PLAYSPACE_FIXTURE_PFX_PASSWORD }, (req, res) => {
     const reply = (type, body) => res.writeHead(200, {
       'Content-Type': type, 'Content-Length': body.length, 'Cache-Control': 'no-store',
     }).end(body);
     if (req.method !== 'GET' || req.headers.host !== 'github.com') return res.writeHead(404).end();
+    if (noticeOnly && req.url === feedPath) {
+      hits.startup++;
+      setTimeout(() => reply('application/json', noticeManifest), 3000);
+      return;
+    }
+    if (noticeOnly && req.url.startsWith(repo + '/download/')) {
+      hits.unexpectedDownload++;
+      return res.writeHead(404).end();
+    }
     if (req.url === feedPath) {
       hits.feed++;
       return reply('application/json', manifest);
@@ -127,25 +143,28 @@ async function main() {
   };
   delete env.PLAYSPACE_FIXTURE_PFX_PASSWORD;
   const child = spawn(exe, [], { env, stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+  let relaunched;
   let launchError = '';
   child.stderr.setEncoding('utf8');
   child.stderr.on('data', (data) => { launchError = (launchError + data).slice(-1800); });
   child.on('error', (error) => { launchError = error.message; });
   try {
     const old = child.pid;
-    await control('find', '^Your library$', old, 32);
+    // The released 2.4.0 only checks manually. General is the default outer tab.
+    await control('find', '^All games$', old, 32);
     await control('invoke', '^(Settings|Open settings)$', old);
+    await control('invoke', '^(Updates|Обновления)$', old);
     const check = () => control('invoke', '^Check for updates$', old);
     const install = () => control('invoke', '^Download and install$', old);
     await check();
-    await control('find', '^2[.]4[.]0$', old);
+    await control('find', '^2[.]4[.]1$', old);
     await install();
     await control('find', 'signature.*(invalid|verif|fail)|invalid signature|verif.*signature', old);
     assert(hits.corrupted > 0);
     assert.equal(hash(await fs.readFile(exe)), hash(oldBinary));
     rejectDownload = false;
     await check();
-    await control('find', '^2[.]4[.]0$', old);
+    await control('find', '^2[.]4[.]1$', old);
     await install();
     let replaced = false;
     for (let attempt = 0; attempt < 90; attempt++) {
@@ -156,11 +175,17 @@ async function main() {
       }
       await sleep(500);
     }
-    assert(replaced, 'The signed installer did not replace and restart the 2.3.0 application');
+    assert(replaced, 'The signed installer did not replace and restart the 2.4.0 application');
     const newPid = Number(await control('locate', undefined, undefined, 32));
     assert(newPid > 0 && newPid !== old, 'Expected a restarted application process');
     assert(hits.feed >= 2 && hits.good > 0);
     assert.equal(hash(await fs.readFile(exe)), process.env.EXPECTED_APP_SHA256.toLowerCase());
+    assert.equal((await fs.readFile(path.join(path.dirname(exe), 'playspace-install-origin.txt'), 'utf8')).trim(),
+      'existing:' + candidateVersion);
+    await control('find', '^Decline$', newPid, 35);
+    const grant = path.join(profile, 'analytics/consent.granted');
+    await assert.rejects(() => fs.access(grant), { code: 'ENOENT' });
+    await control('invoke', '^Decline$', newPid);
     for (const [file, value] of fixtures) {
       assert.deepEqual(JSON.parse(await fs.readFile(fixturePath(file), 'utf8')), value, file);
     }
@@ -174,14 +199,34 @@ async function main() {
     await control('invoke', '^(Settings|Open settings)$', newPid);
     await control('invoke', '^Live Design$', newPid);
     await control('find', '^PlaySpace Live Design$', newPid);
-    console.log(JSON.stringify({ previous: '2.3.0', installed: candidateVersion,
-      corruptCandidateRejected: true, originalUpdaterUsed: true, restarted: true, preserved: fixtures.size, hits }));
+    await control('close', undefined, newPid, 32);
+    // Start the newly installed executable normally. No settings action may
+    // initiate this check. Return the notice after startup has finished.
+    noticeOnly = true;
+    relaunched = spawn(exe, [], { env, stdio: 'ignore', windowsHide: true });
+    assert(relaunched.pid, '2.4.1 did not launch');
+    await control('find', '^All games$', relaunched.pid, 35);
+    await control('find', '^PlaySpace update available 2[.]4[.]2$', relaunched.pid, 60);
+    await control('find', '^Download and install$', relaunched.pid);
+    await control('invoke', '^Later$', relaunched.pid);
+    await control('invoke', '^(Settings|Open settings)$', relaunched.pid);
+    await control('invoke', '^(Updates|Обновления)$', relaunched.pid);
+    await control('find', '^PlaySpace 2[.]4[.]2$', relaunched.pid);
+    await control('close', undefined, relaunched.pid, 32);
+    assert.equal(hits.startup, 1, 'Expected one automatic feed request');
+    assert.equal(hits.unexpectedDownload, 0, 'No installer may be requested without confirmation');
+    await assert.rejects(() => fs.access(grant), { code: 'ENOENT' });
+    assert.equal(hash(await fs.readFile(exe)), process.env.EXPECTED_APP_SHA256.toLowerCase());
+    console.log(JSON.stringify({ previous: '2.4.0', installed: candidateVersion,
+      corruptCandidateRejected: true, originalUpdaterUsed: true, restarted: true, preserved: fixtures.size,
+      consentDeclined: true, automaticNoticeWithDelayedFixture: true, hits }));
   } catch (error) {
     const local = launchError.replace(/[A-Za-z]:[\\/][^\r\n:]+/g, '[Windows path]');
     if (local) console.error(local);
     throw error;
   } finally {
     child.kill();
+    if (relaunched && relaunched.exitCode === null) relaunched.kill();
     for (const socket of sockets) socket.destroy();
     proxy.close();
     tls.closeAllConnections();

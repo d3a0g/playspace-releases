@@ -1,11 +1,14 @@
 param(
     [Parameter(Mandatory)][string]$LauncherPath,
-    [Parameter(Mandatory)][ValidateSet('find','invoke','locate')][string]$Action,
+    [Parameter(Mandatory)][ValidateSet('find','invoke','locate','close')][string]$Action,
     [string]$Label,
     [int]$LauncherProcessId,
     [int]$TimeoutSeconds = 20
 )
 $ErrorActionPreference = 'Stop'
+if ($Action -eq 'close' -and (!$LauncherProcessId -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:GITHUB_ACTIONS -ne 'true')) {
+    throw 'Close is restricted to the test process on a disposable runner.'
+}
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 $timer = [Diagnostics.Stopwatch]::StartNew()
@@ -18,6 +21,10 @@ do {
     foreach ($process in $processes) {
         if ($process.Path -ne $LauncherPath -or $process.MainWindowHandle -eq 0) { continue }
         if ($Action -eq 'locate') { Write-Output $process.Id; return }
+        if ($Action -eq 'close') {
+            if (!$process.CloseMainWindow() -or !$process.WaitForExit(15000)) { throw 'Test launcher did not close normally.' }
+            return
+        }
         try {
             $window = [Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
             $condition = [Windows.Automation.Condition]::TrueCondition
